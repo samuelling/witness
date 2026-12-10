@@ -24,7 +24,7 @@ jobs:
         run: |
           APP=$(find ios/build -name Witness.app -type d | head -1)
           ls "$APP/Web" "$APP/Web/vendor"
-          test -f "$APP/Web/index.html" && test -f "$APP/Web/captions-worker.js" && test -f "$APP/Web/vendor/wasm/vision_wasm_internal.wasm" && test -f "$APP/Web/vendor/transformers/transformers.min.js" && test -f "$APP/Web/vendor/transformers/ort-wasm-simd-threaded.asyncify.wasm"
+          test -f "$APP/Web/index.html" && test -f "$APP/Web/captions-worker.js" && test -f "$APP/Web/vendor/wasm/vision_wasm_internal.wasm" && test -f "$APP/Web/vendor/transformers/transformers.min.js" && test -f "$APP/Web/vendor/transformers/ort-wasm-simd-threaded.asyncify.wasm" && test -f "$APP/Web/vendor/dongles/crest/dongle.js" && test -f "$APP/Web/vendor/dongles/crest/crest-worklet.js" && test -f "$APP/Web/vendor/invisible-dongles.js" && test -f "$APP/Web/vendor/invisible-hands.js"
       - name: Check the shared scheme builds (the TestFlight workflow archives with it)
         run: |
           set -o pipefail

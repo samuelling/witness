@@ -88,6 +88,12 @@
   .src { display: flex; gap: 8px; }
   .src button { flex: 1; }
   .feed { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  #rowCrest { display: grid; gap: 10px; }
+  #rowCrest a { color: var(--ink); }
+  #crestBox { --idg-violet: var(--amber); --idg-cut: var(--panel); font-size: 13px; }
+  #crestBox .idg-presets button[aria-pressed=true] { color: #111; }
+  .hands summary { cursor: pointer; font-size: 13px; color: var(--dim); }
+  .hands[open] summary { margin-bottom: 8px; }
   .guide { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 10px 14px; }
   .guide summary { cursor: pointer; font: 11px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); }
   .guide summary::marker { color: var(--amber); }
@@ -195,6 +201,7 @@
       <div class="seg" id="mask" role="group" aria-label="Voice mask">
         <button data-v="pitch" aria-pressed="true">Pitch shift</button>
         <button data-v="vocoder" aria-pressed="false">Vocoder</button>
+        <button data-v="crest" aria-pressed="false">Crest</button>
       </div>
       <label class="sl" id="rowPitch">Pitch <output id="oPitch"></output>
         <input id="pitch" type="range" min="-12" max="12" step="0.5" value="-5">
@@ -205,6 +212,11 @@
       <label class="sl" id="rowBreath" hidden>Whisper <output id="oBreath"></output>
         <input id="breath" type="range" min="0" max="100" value="15">
       </label>
+      <div id="rowCrest" hidden>
+        <p class="note">Your voice through a dinosaur's crest or a crane's windpipe. Plugged in with <a href="https://linglab.org/invisibledongles/" target="_blank" rel="noopener">Invisible Dongles</a>; runs on this device like the rest.</p>
+        <div id="crestBox"><p class="note">Loading the crest…</p></div>
+        <details class="hands" id="crestHands" hidden><summary>Let others turn the crest</summary></details>
+      </div>
       <label class="check" id="rowMonitor" hidden><input id="monitor" type="checkbox"> Hear it live (use headphones)</label>
       <div class="meter" aria-hidden="true"><i id="meter"></i></div>
     </fieldset>
@@ -242,6 +254,8 @@
 <video class="feed" id="fileEl" playsinline></video>
 <input id="file" type="file" accept="video/*" hidden>
 
+<script src="vendor/invisible-dongles.js"></script>
+<script src="vendor/invisible-hands.js"></script>
 <script type="module">
 import { FilesetResolver, FaceDetector, ImageSegmenter } from './vendor/vision_bundle.mjs';
 
@@ -565,6 +579,34 @@ const clock = s => { s = Math.max(0, s | 0); return `${String(s / 60 | 0).padSta
 
 /* ---------- audio ---------- */
 
+// The crest: Jan Brascamp's airway model, plugged in as an Invisible Dongle (a copy lives in vendor/, so
+// nothing is fetched). Its knobs exist before the audio does; attachCrest() builds it once there is a context.
+let crest = null, crestHooked = false, crestGain, hands = null;
+InvisibleDongles.load(null, './vendor/dongles/crest/dongle.js', { preset: 'Adult, narrow' }).then(d => {
+  crest = d;
+  // Invisible Hands: others may turn the crest's knobs (numbers only; the voice never leaves the device)
+  try {
+    hands = InvisibleHands.create({ app: 'witness', name: 'Witness', params: d.handsParams() });
+    $('crestHands').append(hands.panel()); $('crestHands').hidden = false;
+    if (hands.room) $('crestHands').open = true;
+  } catch (e) { hands = null; }
+  $('crestBox').replaceChildren(InvisibleDongles.panel(d, { hands }));
+  for (const b of $('crestBox').querySelectorAll('.idg-presets button')) if (b.textContent === 'Adult, narrow') b.setAttribute('aria-pressed', 'true');
+  attachCrest();
+}).catch(err => {
+  console.warn('crest', err);
+  $('crestBox').innerHTML = '<p class="note">The crest did not load.</p>';
+  document.querySelector('#mask [data-v=crest]').disabled = true;
+});
+function attachCrest() {
+  if (!crest || !ac || crestHooked) return;
+  crestHooked = true;
+  crest.attach(ac).then(() => {
+    inBus.connect(crest.input); crest.output.connect(crestGain);
+    applyVoice();
+  }).catch(err => { console.warn('crest', err); crestHooked = false; });
+}
+
 let ac, inBus, tap, shifter, vocoder, shiftGain, vocGain, outBus, monitorGain, recDest, analyser, meterBuf, micNode, elNode, camStream;
 
 async function initAudio() {
@@ -580,6 +622,7 @@ async function initAudio() {
     shiftGain = ac.createGain(); vocGain = ac.createGain();
     inBus.connect(shifter).connect(shiftGain).connect(outBus);
     inBus.connect(vocoder).connect(vocGain).connect(outBus);
+    crestGain = ac.createGain(); crestGain.gain.value = 0; crestGain.connect(outBus);   // inBus → crest → crestGain, once it is attached
     monitorGain = ac.createGain();
     recDest = ac.createMediaStreamDestination();
     analyser = ac.createAnalyser(); analyser.fftSize = 1024; meterBuf = new Float32Array(1024);
@@ -593,18 +636,21 @@ async function initAudio() {
     inBus.connect(tap).connect(hush).connect(ac.destination);
     tap.port.onmessage = e => onSpeechChunk(e.data);
     applyVoice();
+    attachCrest();
   }
   if (ac.state !== 'running') ac.resume().catch(() => {});   // not awaited: without a tap it may never settle
 }
 function applyVoice() {
   if (!ac) return;
-  const t = ac.currentTime, voc = S.mask === 'vocoder';
-  shifter.parameters.get('ratio').setValueAtTime(voc ? 1 : 2 ** (S.semis / 12), t);
+  const t = ac.currentTime, voc = S.mask === 'vocoder', cr = S.mask === 'crest';
+  shifter.parameters.get('ratio').setValueAtTime(S.mask !== 'pitch' ? 1 : 2 ** (S.semis / 12), t);
   vocoder.parameters.get('on').setValueAtTime(voc ? 1 : 0, t);
   vocoder.parameters.get('freq').setValueAtTime(440 * 2 ** ((S.tone - 69) / 12), t);
   vocoder.parameters.get('breath').setValueAtTime(S.breath, t);
-  shiftGain.gain.setTargetAtTime(voc ? 0 : 1, t, 0.01);
+  shiftGain.gain.setTargetAtTime(S.mask === 'pitch' ? 1 : 0, t, 0.01);
   vocGain.gain.setTargetAtTime(voc ? 1 : 0, t, 0.01);
+  crestGain.gain.setTargetAtTime(cr && crestHooked && crest?.ready ? 1 : 0, t, 0.01);
+  crest?.sleep(!cr);
   tap.port.postMessage({ on: S.subs });
   // The camera's mic would feed back through the speakers, so it is silent unless asked for.
   monitorGain.gain.setTargetAtTime(S.mode === 'file' || S.monitor ? 1 : 0, ac.currentTime, 0.02);
@@ -1000,6 +1046,7 @@ function readControls() {
   $('rowBlocks').hidden = S.style === 'bar' || S.style === 'silhouette';
   $('rowPitch').hidden = S.mask !== 'pitch';
   $('rowTone').hidden = $('rowBreath').hidden = S.mask !== 'vocoder';
+  $('rowCrest').hidden = S.mask !== 'crest';
   dirty = true;
   applyVoice();
 }

@@ -31,6 +31,14 @@ in the browser; no video or audio leaves the device.
   The alternative mask, `vocoder.js`, is an 18-band channel vocoder: the voice's per-band
   loudness shapes a fixed-pitch sawtooth buzz (plus hiss, up to a full whisper), so the
   speaker's own pitch and melody are discarded rather than shifted.
+  The third mask, **Crest**, is Jan Brascamp's airway model from
+  [Windpipes and Crests](https://janbrascamp.github.io/windpipes-and-crests/), plugged in as an
+  [Invisible Dongle](https://linglab.org/invisibledongles/): the voice is pitch-shifted, optionally pulled
+  onto the airway's resonances, and run through a live tube model of a Parasaurolophus crest or a crane's
+  windpipe. A copy of the dongle and its library lives in `vendor/dongles/crest/` and `vendor/invisible-dongles.js`,
+  so nothing is fetched; refresh them from the InvisibleDongles repo when the dongle changes.
+- **Invisible Hands.** `vendor/invisible-hands.js` lets people in an Invisible Hands room turn the crest's
+  knobs (only numbers travel; the voice and picture stay on the device). The camera and microphone are never offered.
 - **Recording.** The output canvas and the shifted audio are recorded with MediaRecorder
   (MP4 where the browser can encode H.264/AAC, otherwise WebM). A video file is exported by
   playing it through once in real time.
