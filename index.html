@@ -579,10 +579,11 @@ const clock = s => { s = Math.max(0, s | 0); return `${String(s / 60 | 0).padSta
 
 /* ---------- audio ---------- */
 
-// The crest: Jan Brascamp's airway model, plugged in as an Invisible Dongle (a copy lives in vendor/, so
-// nothing is fetched). Its knobs exist before the audio does; attachCrest() builds it once there is a context.
+// The crest: Jan Brascamp's airway model, plugged in as a sealed Invisible Dongle (a copy lives in vendor/,
+// so nothing is fetched from elsewhere). Sealed: its code runs only on the audio thread, with no page or network,
+// and sealedOnly refuses any dongle that isn't. Witness's own worklets are added before it (initAudio). Its knobs exist before the audio does; attachCrest() builds it once there is a context.
 let crest = null, crestHooked = false, crestGain, hands = null;
-InvisibleDongles.load(null, './vendor/dongles/crest/dongle.js', { preset: 'Adult, narrow' }).then(d => {
+InvisibleDongles.load(null, './vendor/dongles/crest/dongle.json', { preset: 'Adult, narrow', sealedOnly: true }).then(d => {
   crest = d;
   // Invisible Hands: others may turn the crest's knobs (numbers only; the voice never leaves the device)
   try {
@@ -599,7 +600,7 @@ InvisibleDongles.load(null, './vendor/dongles/crest/dongle.js', { preset: 'Adult
   document.querySelector('#mask [data-v=crest]').disabled = true;
 });
 function attachCrest() {
-  if (!crest || !ac || crestHooked) return;
+  if (!crest || !ac || !inBus || crestHooked) return;   // inBus exists only once Witness's own worklets are in
   crestHooked = true;
   crest.attach(ac).then(() => {
     inBus.connect(crest.input); crest.output.connect(crestGain);

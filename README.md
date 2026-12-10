@@ -33,7 +33,7 @@ in the browser; no video or audio leaves the device.
   speaker's own pitch and melody are discarded rather than shifted.
   The third mask, **Crest**, is Jan Brascamp's airway model from
   [Windpipes and Crests](https://janbrascamp.github.io/windpipes-and-crests/), plugged in as an
-  [Invisible Dongle](https://linglab.org/invisibledongles/): the voice is pitch-shifted, optionally pulled
+  sealed [Invisible Dongle](https://linglab.org/invisibledongles/) (its code runs only on the audio thread; Witness loads it with `sealedOnly`): the voice is pitch-shifted, optionally pulled
   onto the airway's resonances, and run through a live tube model of a Parasaurolophus crest or a crane's
   windpipe. A copy of the dongle and its library lives in `vendor/dongles/crest/` and `vendor/invisible-dongles.js`,
   so nothing is fetched; refresh them from the InvisibleDongles repo when the dongle changes.
