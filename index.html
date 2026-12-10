@@ -1131,6 +1131,21 @@ stage.addEventListener('drop', e => {
 });
 
 addEventListener('pointerdown', () => { if (ac && ac.state !== 'running') ac.resume().catch(() => {}); });
+
+// iPhone and iPad app: iOS has already asked for the camera, so it starts by itself, with no start screen.
+// In the background the camera and microphone are let go (a take in progress is finished and kept);
+// coming back starts them again. If the camera can't start, the start screen comes back with the reason.
+if (window.WITNESS_APP) {
+  let resume = true;
+  $('start').hidden = true;
+  useCamera();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      resume = S.mode === 'camera';
+      if (resume) stopSource();
+    } else if (resume && S.mode === 'camera' && !camStream) useCamera();
+  });
+}
 requestAnimationFrame(tick);
 </script>
 </body>

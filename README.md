@@ -49,7 +49,8 @@ in the browser; no video or audio leaves the device.
 `ios/Witness.xcodeproj` wraps the same page in a native app. The web files are copied into the
 app at build time and served from a loopback server on the device (`LocalServer.swift`), so the
 camera, worklets, workers and WebAssembly behave as they do on the web. The app grants the page
-camera and microphone access after the one iOS prompt, and "Save / share" on a take hands the
+camera and microphone access after the one iOS prompt and starts the camera by itself on launch (no start
+screen; it lets the camera and microphone go in the background and starts them again on return), and "Save / share" on a take hands the
 recording to the share sheet. Live subtitles in the app use iOS's own on-device speech recogniser
 (`NativeSpeech.swift`): the page finds the phrases and streams their audio to it. If a device can't
 recognise speech offline it falls back to the web version's engine, which the app also bundles (Transformers.js and

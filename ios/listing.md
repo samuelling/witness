@@ -44,7 +44,7 @@ anonymous,pixelate,blur,face,voice changer,vocoder,interview,disguise,news,mosai
 
 No account or sign-in is needed.
 
-1. Tap "Use camera" and allow camera and microphone access. Your face is pixelated automatically and your voice is pitched down.
+1. Open the app and allow camera and microphone access. The camera starts by itself; your face is pixelated automatically and your voice is pitched down.
 2. While it runs, change the options below the picture: Face (Mosaic, Blur, Bar, Silhouette), Scene (background blur, lower-third caption, live subtitles) and Voice (Pitch shift or Vocoder). "Hear it live" plays the disguised voice back; use headphones to avoid feedback.
 3. "Record" makes a take; "Save / share" on a take opens the share sheet.
 
