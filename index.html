@@ -88,10 +88,18 @@
   .src { display: flex; gap: 8px; }
   .src button { flex: 1; }
   .feed { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
-  #rowCrest { display: grid; gap: 10px; }
-  #rowCrest a { color: var(--ink); }
-  #crestBox { --idg-violet: var(--amber); --idg-cut: var(--panel); font-size: 13px; }
-  #crestBox .idg-presets button[aria-pressed=true] { color: #111; }
+  #rowDongles { display: grid; gap: 10px; }
+  #rowDongles a { color: var(--ink); }
+  #dKnobs { --idg-violet: var(--amber); --idg-cut: var(--panel); font-size: 13px; display: grid; gap: 8px; }
+  #dKnobs .idg-presets button[aria-pressed=true] { color: #111; }
+  #dKnobs details > summary { cursor: pointer; font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
+  .dchain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--dim); }
+  .dchain .st { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--panel); }
+  .dchain .st b { font-weight: 600; padding: 4px 6px 4px 8px; }
+  .dchain .st button { border: 0; background: none; color: var(--dim); padding: 4px 5px; cursor: pointer; font: inherit; }
+  .dchain .st button:hover { color: var(--amber); }
+  .dadd { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dadd button { font-size: 12px; padding: 5px 9px; }
   .hands summary { cursor: pointer; font-size: 13px; color: var(--dim); }
   .hands[open] summary { margin-bottom: 8px; }
   .guide { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 10px 14px; }
@@ -201,7 +209,7 @@
       <div class="seg" id="mask" role="group" aria-label="Voice mask">
         <button data-v="pitch" aria-pressed="true">Pitch shift</button>
         <button data-v="vocoder" aria-pressed="false">Vocoder</button>
-        <button data-v="crest" aria-pressed="false">Crest</button>
+        <button data-v="dongles" aria-pressed="false">Dongles</button>
       </div>
       <label class="sl" id="rowPitch">Pitch <output id="oPitch"></output>
         <input id="pitch" type="range" min="-12" max="12" step="0.5" value="-5">
@@ -212,10 +220,13 @@
       <label class="sl" id="rowBreath" hidden>Whisper <output id="oBreath"></output>
         <input id="breath" type="range" min="0" max="100" value="15">
       </label>
-      <div id="rowCrest" hidden>
-        <p class="note">Your voice through a dinosaur's crest or a crane's windpipe. Plugged in with <a href="https://linglab.org/invisibledongles/" target="_blank" rel="noopener">Invisible Dongles</a>; runs on this device like the rest.</p>
-        <div id="crestBox"><p class="note">Loading the crest…</p></div>
-        <details class="hands" id="crestHands" hidden><summary>Let others turn the crest</summary></details>
+      <div id="rowDongles" hidden>
+        <p class="note">Your voice through sealed <a href="https://linglab.org/invisibledongles/" target="_blank" rel="noopener">Invisible Dongles</a>, in the order shown. They run on this device like the rest.</p>
+        <div class="dchain" id="dChain" aria-label="Your voice's route"></div>
+        <div class="dadd" id="dAdd" role="group" aria-label="Add a dongle"></div>
+        <p class="note" id="dWarn" hidden></p>
+        <div id="dKnobs"><p class="note">Loading the dongles…</p></div>
+        <details class="hands" id="dHands" hidden><summary>Let others turn these knobs</summary></details>
       </div>
       <label class="check" id="rowMonitor" hidden><input id="monitor" type="checkbox"> Hear it live (use headphones)</label>
       <div class="meter" aria-hidden="true"><i id="meter"></i></div>
@@ -579,33 +590,81 @@ const clock = s => { s = Math.max(0, s | 0); return `${String(s / 60 | 0).padSta
 
 /* ---------- audio ---------- */
 
-// The crest: Jan Brascamp's airway model, plugged in as a sealed Invisible Dongle (a copy lives in vendor/,
-// so nothing is fetched from elsewhere). Sealed: its code runs only on the audio thread, with no page or network,
-// and sealedOnly refuses any dongle that isn't. Witness's own worklets are added before it (initAudio). Its knobs exist before the audio does; attachCrest() builds it once there is a context.
-let crest = null, crestHooked = false, crestGain, hands = null;
-InvisibleDongles.load(null, './vendor/dongles/crest/dongle.json', { preset: 'Adult, narrow', sealedOnly: true }).then(d => {
-  crest = d;
-  // Invisible Hands: others may turn the crest's knobs (numbers only; the voice never leaves the device)
+// Dongles: sealed Invisible Dongles, copies in vendor/dongles/ (so nothing is fetched from elsewhere), chained in
+// any order: voice → … → out. Sealed: their code runs only on the audio thread, with no page or network, and
+// sealedOnly refuses any dongle that isn't. Witness's own worklets are added first (initAudio). With nothing in
+// the chain the voice is silent, never raw. Their knobs exist before the audio does.
+// To offer another sealed effect, copy its folder into vendor/dongles/ and add it here.
+const DONGLES = [['crest', 'Adult, narrow'], ['scratch', 'Hands off']];
+const DISGUISES = new Set(['crest']);          // dongles that hide a voice on their own
+const DG = {};
+let dgChain = ['crest'], dgLinks = [], dgRoute = '', dgGain, dgReady = false, dgWiring = Promise.resolve(), hands = null;
+const dgPanels = {};
+Promise.all(DONGLES.map(([id, pre]) => InvisibleDongles.load(null, `./vendor/dongles/${id}/dongle.json`, { preset: pre, sealedOnly: true })
+  .then(d => { DG[id] = d; }))).then(() => {
+  // Invisible Hands: others may turn the dongles' knobs (numbers only; the voice never leaves the device)
   try {
-    hands = InvisibleHands.create({ app: 'witness', name: 'Witness', params: d.handsParams() });
-    $('crestHands').append(hands.panel()); $('crestHands').hidden = false;
-    if (hands.room) $('crestHands').open = true;
+    hands = InvisibleHands.create({ app: 'witness', name: 'Witness', params: DONGLES.flatMap(([id]) => DG[id].handsParams()) });
+    $('dHands').append(hands.panel()); $('dHands').hidden = false;
+    if (hands.room) $('dHands').open = true;
   } catch (e) { hands = null; }
-  $('crestBox').replaceChildren(InvisibleDongles.panel(d, { hands }));
-  for (const b of $('crestBox').querySelectorAll('.idg-presets button')) if (b.textContent === 'Adult, narrow') b.setAttribute('aria-pressed', 'true');
-  attachCrest();
+  dgReady = true; drawDongles(); wireDongles();
 }).catch(err => {
-  console.warn('crest', err);
-  $('crestBox').innerHTML = '<p class="note">The crest did not load.</p>';
-  document.querySelector('#mask [data-v=crest]').disabled = true;
+  console.warn('dongles', err);
+  $('dKnobs').innerHTML = '<p class="note">The dongles did not load.</p>';
+  document.querySelector('#mask [data-v=dongles]').disabled = true;
 });
-function attachCrest() {
-  if (!crest || !ac || !inBus || crestHooked) return;   // inBus exists only once Witness's own worklets are in
-  crestHooked = true;
-  crest.attach(ac).then(() => {
-    inBus.connect(crest.input); crest.output.connect(crestGain);
-    applyVoice();
-  }).catch(err => { console.warn('crest', err); crestHooked = false; });
+function drawDongles() {
+  if (!dgReady) return;
+  const ch = $('dChain'); ch.textContent = '';
+  const txt = t => { const x = document.createElement('span'); x.textContent = t; return x; };
+  ch.append(txt('voice'));
+  dgChain.forEach((id, i) => {
+    ch.append(txt('→'));
+    const st = document.createElement('span'); st.className = 'st';
+    const b = document.createElement('b'); b.textContent = DG[id].name; st.append(b);
+    for (const [t, title, fn] of [['←', 'Earlier', () => { if (i > 0) { [dgChain[i - 1], dgChain[i]] = [dgChain[i], dgChain[i - 1]]; changed(); } }],
+                                  ['→', 'Later', () => { if (i < dgChain.length - 1) { [dgChain[i + 1], dgChain[i]] = [dgChain[i], dgChain[i + 1]]; changed(); } }],
+                                  ['×', 'Take out', () => { dgChain.splice(i, 1); changed(); }]]) {
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.setAttribute('aria-label', title + ': ' + DG[id].name); x.onclick = fn; st.append(x);
+    }
+    ch.append(st);
+  });
+  ch.append(txt('→'), txt('out'));
+  const add = $('dAdd'); add.textContent = '';
+  for (const [id] of DONGLES) if (!dgChain.includes(id)) {
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '+ ' + DG[id].name; x.onclick = () => { dgChain.push(id); changed(); }; add.append(x);
+  }
+  const w = $('dWarn');
+  w.hidden = dgChain.some(id => DISGUISES.has(id));
+  w.textContent = dgChain.length ? 'Nothing in this chain hides a voice on its own. Add the crest to disguise it.' : 'Nothing is plugged in, so the voice is silent. Add a dongle.';
+  const k = $('dKnobs'); k.textContent = '';
+  for (const id of dgChain) {
+    const det = document.createElement('details'); det.open = id === dgChain[dgChain.length - 1] || dgChain.length === 1;
+    const sm = document.createElement('summary'); sm.textContent = DG[id].name; det.append(sm);
+    if (!dgPanels[id]) dgPanels[id] = InvisibleDongles.panel(DG[id], { hands });
+    det.append(dgPanels[id]); k.append(det);
+  }
+}
+function changed() { drawDongles(); wireDongles(); applyVoice(); }
+// voice → each dongle in the chain → dgGain → outBus. Rewired on every change, one change at a time.
+function wireDongles() {
+  dgWiring = dgWiring.then(async () => {
+    if (!dgReady || !ac || !inBus) return;            // inBus exists only once Witness's own worklets are in
+    const route = (S.mask === 'dongles' ? 'on:' : 'off:') + dgChain.join(',');
+    if (route === dgRoute) return;                     // applyVoice runs on every slider move: rewire only on a real change
+    dgRoute = route;
+    for (const [a, b] of dgLinks) { try { a.disconnect(b); } catch (e) {} }
+    dgLinks = [];
+    const on = S.mask === 'dongles';
+    if (on && dgChain.length) {
+      let cur = inBus;
+      for (const id of dgChain) { await DG[id].attach(ac); cur.connect(DG[id].input); dgLinks.push([cur, DG[id].input]); cur = DG[id].output; }
+      cur.connect(dgGain); dgLinks.push([cur, dgGain]);
+    }
+    for (const id in DG) DG[id].sleep(!(on && dgChain.includes(id)));
+  }).catch(err => console.warn('dongles', err));
+  return dgWiring;
 }
 
 let ac, inBus, tap, shifter, vocoder, shiftGain, vocGain, outBus, monitorGain, recDest, analyser, meterBuf, micNode, elNode, camStream;
@@ -623,7 +682,7 @@ async function initAudio() {
     shiftGain = ac.createGain(); vocGain = ac.createGain();
     inBus.connect(shifter).connect(shiftGain).connect(outBus);
     inBus.connect(vocoder).connect(vocGain).connect(outBus);
-    crestGain = ac.createGain(); crestGain.gain.value = 0; crestGain.connect(outBus);   // inBus → crest → crestGain, once it is attached
+    dgGain = ac.createGain(); dgGain.gain.value = 0; dgGain.connect(outBus);   // inBus → the dongle chain → dgGain
     monitorGain = ac.createGain();
     recDest = ac.createMediaStreamDestination();
     analyser = ac.createAnalyser(); analyser.fftSize = 1024; meterBuf = new Float32Array(1024);
@@ -637,21 +696,20 @@ async function initAudio() {
     inBus.connect(tap).connect(hush).connect(ac.destination);
     tap.port.onmessage = e => onSpeechChunk(e.data);
     applyVoice();
-    attachCrest();
   }
   if (ac.state !== 'running') ac.resume().catch(() => {});   // not awaited: without a tap it may never settle
 }
 function applyVoice() {
   if (!ac) return;
-  const t = ac.currentTime, voc = S.mask === 'vocoder', cr = S.mask === 'crest';
+  const t = ac.currentTime, voc = S.mask === 'vocoder', dg = S.mask === 'dongles';
   shifter.parameters.get('ratio').setValueAtTime(S.mask !== 'pitch' ? 1 : 2 ** (S.semis / 12), t);
   vocoder.parameters.get('on').setValueAtTime(voc ? 1 : 0, t);
   vocoder.parameters.get('freq').setValueAtTime(440 * 2 ** ((S.tone - 69) / 12), t);
   vocoder.parameters.get('breath').setValueAtTime(S.breath, t);
   shiftGain.gain.setTargetAtTime(S.mask === 'pitch' ? 1 : 0, t, 0.01);
   vocGain.gain.setTargetAtTime(voc ? 1 : 0, t, 0.01);
-  crestGain.gain.setTargetAtTime(cr && crestHooked && crest?.ready ? 1 : 0, t, 0.01);
-  crest?.sleep(!cr);
+  dgGain.gain.setTargetAtTime(dg && dgChain.length ? 1 : 0, t, 0.01);
+  wireDongles();
   tap.port.postMessage({ on: S.subs });
   // The camera's mic would feed back through the speakers, so it is silent unless asked for.
   monitorGain.gain.setTargetAtTime(S.mode === 'file' || S.monitor ? 1 : 0, ac.currentTime, 0.02);
@@ -1047,7 +1105,7 @@ function readControls() {
   $('rowBlocks').hidden = S.style === 'bar' || S.style === 'silhouette';
   $('rowPitch').hidden = S.mask !== 'pitch';
   $('rowTone').hidden = $('rowBreath').hidden = S.mask !== 'vocoder';
-  $('rowCrest').hidden = S.mask !== 'crest';
+  $('rowDongles').hidden = S.mask !== 'dongles';
   dirty = true;
   applyVoice();
 }

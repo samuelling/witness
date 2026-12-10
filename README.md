@@ -31,12 +31,13 @@ in the browser; no video or audio leaves the device.
   The alternative mask, `vocoder.js`, is an 18-band channel vocoder: the voice's per-band
   loudness shapes a fixed-pitch sawtooth buzz (plus hiss, up to a full whisper), so the
   speaker's own pitch and melody are discarded rather than shifted.
-  The third mask, **Crest**, is Jan Brascamp's airway model from
-  [Windpipes and Crests](https://janbrascamp.github.io/windpipes-and-crests/), plugged in as an
-  sealed [Invisible Dongle](https://linglab.org/invisibledongles/) (its code runs only on the audio thread; Witness loads it with `sealedOnly`): the voice is pitch-shifted, optionally pulled
-  onto the airway's resonances, and run through a live tube model of a Parasaurolophus crest or a crane's
-  windpipe. A copy of the dongle and its library lives in `vendor/dongles/crest/` and `vendor/invisible-dongles.js`,
-  so nothing is fetched; refresh them from the InvisibleDongles repo when the dongle changes.
+  The third mask, **Dongles**, runs the voice through sealed [Invisible Dongles](https://linglab.org/invisibledongles/)
+  in any order the person chooses: Jan Brascamp's crest (his airway model from
+  [Windpipes and Crests](https://janbrascamp.github.io/windpipes-and-crests/): pitch-shifted, optionally pulled onto the
+  airway's resonances, through a live tube model of a Parasaurolophus crest or a crane's windpipe) and LiveSkratch's
+  scratch engine. Copies live in `vendor/dongles/` with the library in `vendor/invisible-dongles.js`, so nothing is
+  fetched; they load with `sealedOnly`, after Witness's own worklets. An empty chain is silent, and a note says when
+  nothing in the chain disguises the voice. To offer another sealed effect, copy its folder in and add it to `DONGLES`.
 - **Invisible Hands.** `vendor/invisible-hands.js` lets people in an Invisible Hands room turn the crest's
   knobs (only numbers travel; the voice and picture stay on the device). The camera and microphone are never offered.
 - **Recording.** The output canvas and the shifted audio are recorded with MediaRecorder
