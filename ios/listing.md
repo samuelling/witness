@@ -45,7 +45,9 @@ anonymous,pixelate,blur,face,voice changer,vocoder,interview,disguise,news,mosai
 No account or sign-in is needed.
 
 1. Open the app and allow camera and microphone access. The camera starts by itself; your face is pixelated automatically and your voice is pitched down.
-2. While it runs, change the options below the picture: Face (Mosaic, Blur, Bar, Silhouette), Scene (background blur, lower-third caption, live subtitles) and Voice (Pitch shift or Vocoder). "Hear it live" plays the disguised voice back; use headphones to avoid feedback.
+2. While it runs, change the options below the picture: Face (Mosaic, Blur, Bar, Silhouette), Scene (background blur, lower-third caption, live subtitles) and Voice (Pitch shift, Vocoder or Dongles). "Hear it live" plays the disguised voice back; use headphones to avoid feedback.
 3. "Record" makes a take; "Save / share" on a take opens the share sheet.
 
 Live subtitles are optional and off by default. They use the iOS Speech framework with on-device recognition only (requiresOnDeviceRecognition), so iOS asks for Speech Recognition permission the first time; no speech leaves the device. Only if a device can't recognise speech offline does the app fall back to downloading the open-source Moonshine speech model (model data only) from huggingface.co. All of the app's code, and its face and person detection models, are inside the app bundle. Nothing the user films or says leaves the device.
+
+Invisible Hands (in the Dongles voice section) is optional and off until the user joins a room. In a room, other people can turn the Dongles knobs; only those knob settings travel, through a relay at invisible-hands.samuelling.workers.dev. The picture and the voice never leave the device.
