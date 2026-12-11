@@ -69,6 +69,11 @@
   .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--dim); }
   .check input { accent-color: var(--ink); }
   .check.first { margin-top: 2px; }
+  .flip { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+          background: rgba(0,0,0,.55); border-color: rgba(255,255,255,.25); color: #fff; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .flip svg { width: 24px; height: 24px; }
+  .flip:disabled svg { animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .txt { width: 100%; margin-top: 8px; padding: 7px 9px; font: 13px var(--mono); color: var(--ink); background: #0a0b0d; border: 1px solid var(--line); border-radius: 4px; }
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
   .steps i { height: 4px; border-radius: 2px; background: #0a0b0d; }
@@ -142,6 +147,12 @@
       <span class="tally">REC <b id="tc">00:00</b></span>
       <span id="status" role="status"></span>
     </div>
+
+    <button class="flip" id="btnFlip" hidden aria-label="Use the back camera" title="Use the back camera">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><path d="M9.2 12.2a3 3 0 0 1 5.3-1.2"/><path d="M14.8 14a3 3 0 0 1-5.3 1.2"/><path d="M14.6 9.3v1.8h-1.8"/><path d="M9.4 16.7v-1.8h1.8"/>
+      </svg>
+    </button>
 
     <div class="transport" id="transport" hidden>
       <button id="btnPlay">Pause</button>
@@ -277,7 +288,7 @@ const mk = () => { const c = document.createElement('canvas'); return { c, x: c.
 const frame = mk(), tiny = mk(), seg = mk(), mask = mk(), bg = mk(), person = mk();
 let scrA = mk(), scrB = mk();
 
-const S = { mode: null, style: 'mosaic', blocks: 9, cover: 1.5, bgBlur: false, capOn: false, cap1: '', cap2: '', subs: false, mask: 'pitch', semis: -5, tone: 43, breath: 0.15, monitor: false, mirror: true };
+const S = { mode: null, style: 'mosaic', blocks: 9, cover: 1.5, bgBlur: false, capOn: false, cap1: '', cap2: '', subs: false, mask: 'pitch', semis: -5, tone: 43, breath: 0.15, monitor: false, mirror: true, facing: 'user' };
 const HOLD_MS = 1200;      // keep covering a face this long after the detector loses it
 let vid = null, W = 0, H = 0, tracks = [], fresh = true, dirty = true;
 
@@ -944,6 +955,7 @@ function ready(mode) {
   $('start').hidden = true; $('srcSwitch').hidden = false; stage.classList.remove('idle');
   $('transport').hidden = mode !== 'file';
   $('rowMirror').hidden = $('rowMonitor').hidden = mode !== 'camera';
+  flipUI();
   $('btnRec').disabled = false;
   recUI();
   applyVoice();
@@ -959,7 +971,7 @@ async function useCamera() {
   try {
     await initAudio();
     stopSource();
-    const video = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' };
+    const video = camConstraints();
     try { camStream = await navigator.mediaDevices.getUserMedia({ video, audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) {
       if (e.name === 'NotAllowedError') throw e;
@@ -975,6 +987,46 @@ async function useCamera() {
       : 'Couldn’t start the camera (' + (e.message || e.name) + ').');
   }
 }
+
+// Front or back camera. Only the picture is swapped: the microphone keeps running.
+function camConstraints() { return { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: S.facing }; }
+let camCount = 0;
+async function flipUI() {
+  const b = $('btnFlip');
+  if (S.mode !== 'camera') { b.hidden = true; return; }
+  try { camCount = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').length; } catch { camCount = 0; }
+  b.hidden = camCount < 2;
+  b.title = b.ariaLabel = S.facing === 'user' ? 'Use the back camera' : 'Use the front camera';
+  b.setAttribute('aria-label', b.title);
+}
+let flipping = false;
+async function flipCamera() {
+  if (S.mode !== 'camera' || flipping || !camStream) return;
+  flipping = true; $('btnFlip').disabled = true;
+  const was = S.facing;
+  S.facing = was === 'user' ? 'environment' : 'user';
+  const old = camStream.getVideoTracks();
+  old.forEach(t => t.stop());                     // phones can’t open two cameras at once
+  let vt;
+  try {
+    vt = (await navigator.mediaDevices.getUserMedia({ video: camConstraints() })).getVideoTracks();
+  } catch (e) {
+    console.error(e);
+    S.facing = was;                               // put the old camera back
+    try { vt = (await navigator.mediaDevices.getUserMedia({ video: camConstraints() })).getVideoTracks(); }
+    catch { vt = []; }
+    setStatus('Couldn’t switch cameras.');
+  }
+  camStream = new MediaStream([...vt, ...camStream.getAudioTracks()]);
+  camEl.srcObject = new MediaStream(vt);
+  await camEl.play().catch(() => {});
+  // A selfie reads naturally mirrored; the back camera should show the world the right way round.
+  if (S.facing !== was) { $('mirror').checked = S.facing === 'user'; readControls(); }
+  tracks = []; fresh = dirty = true;
+  flipping = false; $('btnFlip').disabled = false;
+  flipUI();
+}
+$('btnFlip').addEventListener('click', flipCamera);
 
 let fileUrl = null;
 async function useFile(file) {

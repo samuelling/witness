@@ -1,7 +1,7 @@
 # Witness
 
 Pixelates faces and pitches the voice down, like a protected witness on the evening news.
-Works on a live camera or on a video file, and saves the disguised result. Everything runs
+Works on a live camera (front or back) or on a video file, and saves the disguised result. Everything runs
 in the browser; no video or audio leaves the device.
 
 **Live:** https://linglab.org/witness/
