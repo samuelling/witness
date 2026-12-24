@@ -71,4 +71,6 @@ if the tab is in the background.
 - `pitch-shifter.js`, `vocoder.js` – the two voice-mask worklets
 - `speech-tap.js`, `captions-worker.js` – subtitle audio tap and speech-to-text worker
 - `ios/` – the iPhone/iPad app (Swift wrapper, icon, Xcode project)
-- `vendor/` – `@mediapipe/tasks-vision` 1.2.3 (Apache-2.0) the BlazeFace and selfie-segmenter models
+- `vendor/` – `@mediapipe/tasks-vision` 1.2.3 (Apache-2.0) and the BlazeFace and selfie-segmenter models. As published,
+  tasks-vision posts a usage report to Google once a minute (kind of device, counts, timings); that is taken out of our
+  copy (see the top of `vision_bundle.mjs`). Do the same again after an upgrade: the iOS build stops if it comes back

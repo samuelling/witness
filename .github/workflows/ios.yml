@@ -24,6 +24,8 @@ jobs:
         run: |
           APP=$(find ios/build -name Witness.app -type d | head -1)
           ls "$APP/Web" "$APP/Web/vendor"
+          # Google's face library reports usage to Google as published; our copy must not.
+          if grep -rl "odml.pa.googleapis.com" "$APP/Web"; then echo "::error::The face library's usage reporting is back (see vendor/ in the README)"; exit 1; fi
           test -f "$APP/Web/index.html" && test -f "$APP/Web/captions-worker.js" && test -f "$APP/Web/vendor/wasm/vision_wasm_internal.wasm" && test -f "$APP/Web/vendor/transformers/transformers.min.js" && test -f "$APP/Web/vendor/transformers/ort-wasm-simd-threaded.asyncify.wasm" && test -f "$APP/Web/vendor/dongles/crest/dongle.json" && test -f "$APP/Web/vendor/dongles/crest/crest-worklet.js" && test -f "$APP/Web/vendor/invisible-dongles.js" && test -f "$APP/Web/vendor/invisible-hands.js"
       - name: Check the shared scheme builds (the TestFlight workflow archives with it)
         run: |
