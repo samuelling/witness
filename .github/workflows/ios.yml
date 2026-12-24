@@ -78,7 +78,8 @@ jobs:
           import json, sys
           d = json.load(open('shots/diag.json'))
           want = {'secureContext': True, 'getUserMedia': True, 'audioWorklets': 'ok', 'faceDetector': 'ready',
-                  'personOutline': 'ready', 'subtitleWorker': 'library bundled', 'bridge': True, 'startScreen': True}
+                  'personOutline': 'ready', 'subtitleWorker': 'library bundled', 'bridge': True,
+                  'startScreen': False}   # the app goes straight to the camera
           bad = {k: d.get(k) for k, v in want.items() if d.get(k) != v}
           for k, v in bad.items(): print(f"::error title=Self-check failed::{k} = {v!r}")
           sys.exit(1 if bad else 0)
